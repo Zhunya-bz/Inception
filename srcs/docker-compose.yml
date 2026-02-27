@@ -1,5 +1,3 @@
-version: '3.7'
-
 volumes:
   db:
     name: db
@@ -7,7 +5,7 @@ volumes:
     driver_opts:
       type: 'none'
       o: 'bind'
-      device: /home/saltmer/data/db
+      device: /home/${MYSQL_USER}/data/db
 
   wp:
     name: wp
@@ -15,49 +13,88 @@ volumes:
     driver_opts:
       type: 'none'
       o: 'bind'
-      device: /home/saltmer/data/wp
+      device: /home/${MYSQL_USER}/data/wp
 
 services:
   mariadb:
     container_name: mariadb
-    image: mariadb
-    build: ./requirements/mariadb
-    restart: always
-    env_file: .env
+    image: mariadb # when build this, name the final image as mariadb
+    build:
+      context: requirements/mariadb
+      dockerfile: Dockerfile
+    pull_policy: never  
+    restart: always # if the container stops, it will be restarted automatically
+    env_file: .env # use the .env file to set environment variables for the container
     volumes:
-      - db:/var/lib/mysql
+      - db:/var/lib/mysql # connect storage db to the internal foldder /var/lib/mysql in the container
     networks:
-      - network_project
+      - network_project # connect the container to the network network_project
+    healthcheck: # check if the database is up and running, if not, do not start the wordpress container
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5 
+    secrets:
+     - db_password
+     - db_root_password  
 
   wordpress:
     container_name: wordpress
     image: wordpress
-    build: ./requirements/wordpress
+    build: 
+      context: requirements/wordpress
+      dockerfile: Dockerfile
     env_file: .env
+    restart: always
+    pull_policy: never
     volumes:
-      - wp:/var/www/html
+      - wp:/var/www/html # wordpress keeps its .php files here
     networks:
       - network_project
     depends_on:
-      - mariadb
+      mariadb:
+        condition: service_healthy # do not start wordpress until mariadb is up and running
+    healthcheck:
+      test: ["CMD", "pgrep", "php-fpm"] # Simple check if PHP is running
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    secrets:
+      - wp_admin_password
+      - wp_user_password  
+      - db_password
 
   nginx:
     container_name: nginx
     image: nginx
-    build: ./requirements/nginx
+    build:
+      context: requirements/nginx/
+      dockerfile: Dockerfile
     restart: always
+    pull_policy: never
     env_file: .env
     volumes:
-      - wp:/var/www/html
+      - wp:/var/www/html # nginx needs to see the same files as wordpress, so we connect the same volume
     networks:
       - network_project
     depends_on:
-      - wordpress
+      wordpress:
+        condition: service_healthy # do not start nginx until wordpress is up and running
     ports:
-      - "443:443"
+      - "443:443" # VM port:container port
 
 networks:
   network_project:
     name: network_project
     driver: bridge  
+
+secrets:
+  db_password:
+    file: ../secrets/db_password.txt
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  wp_admin_password:
+    file: ../secrets/wp_admin_password.txt
+  wp_user_password:
+    file: ../secrets/wp_user_password.txt  
     

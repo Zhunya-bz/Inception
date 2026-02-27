@@ -1,12 +1,23 @@
 #!/bin/bash
-chown -R mysql:mysql /var/lib/mysql
-service mysql start
-sleep 3
-echo "CREATE DATABASE IF NOT EXISTS $DB_NAME;" | mysql -u root
-echo "CREATE USER IF NOT EXISTS '$MYSQL_USER'@'%' IDENTIFIED BY '$MYSQL_PASSWORD';" | mysql -u root
-echo "GRANT ALL PRIVILEGES ON $DB_NAME.* TO '$MYSQL_USER'@'%' WITH GRANT OPTION;" | mysql -u root
-echo "FLUSH PRIVILEGES;"| mysql -u root
-# mysqladmin -u root password $MYSQL_ROOT_PASSWORD
-service mysql stop
+mkdir -p /run/mysqld
+chown -R mysql:mysql /run/mysqld
 
-mysqld
+MYSQL_PASSWORD=$(cat /run/secrets/db_password)
+MYSQL_ROOT_PASSWORD=$(cat /run/secrets/db_root_password)
+
+if [ ! -d "/var/lib/mysql/$MYSQL_DATABASE" ]; then
+  mariadb-install-db 
+  mariadbd --user=mysql --bootstrap <<-EOF
+		USE mysql;
+		FLUSH PRIVILEGES ;
+		GRANT ALL ON *.* TO 'root'@'%' identified by '$MYSQL_ROOT_PASSWORD' WITH GRANT OPTION ;
+		SET PASSWORD FOR 'root'@'%' = PASSWORD('$MYSQL_ROOT_PASSWORD');
+		FLUSH PRIVILEGES ;
+		CREATE DATABASE $MYSQL_DATABASE;
+		CREATE USER '$MYSQL_USER'@'%' IDENTIFIED BY '$MYSQL_PASSWORD';
+		GRANT ALL ON $MYSQL_DATABASE.* TO '$MYSQL_USER'@'%';
+		FLUSH PRIVILEGES ;
+		EOF
+fi
+
+exec mariadbd --user=mysql

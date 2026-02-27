@@ -1,12 +1,11 @@
 all:
-	sudo docker-compose -f srcs/docker-compose.yml up
+	mkdir -p /home/$(USER)/data/wp
+	mkdir -p /home/$(USER)/data/db
+	docker compose -f srcs/docker-compose.yml up --build
 clean:
-	sudo docker-compose -f srcs/docker-compose.yml down -v
+	docker compose -f srcs/docker-compose.yml down -v
 fclean: clean
-	sudo docker stop $$(docker ps -qa)
-	sudo docker rm $$(docker ps -qa)
-	sudo docker rmi -f $$(docker images -qa)
-	sudo docker volume rm $$(docker volume ls -q)
-	sudo docker network rm $$(docker network ls -q)
-re:	
-	sudo docker-compose -f srcs/docker-compose.yml up --build
+	sudo rm -rf /home/$(USER)/data
+	docker compose -f srcs/docker-compose.yml down --rmi all -v
+re:	fclean all
+	

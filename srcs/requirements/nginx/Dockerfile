@@ -1,12 +1,14 @@
-FROM debian:buster
+FROM debian:bookworm
 
-RUN apt update 
-RUN apt install -y nginx openssl
+RUN apt-get update 
+RUN apt-get install -y nginx openssl
 
 EXPOSE 443
 
 COPY ./conf/my_conf.conf /etc/nginx/sites-available/default
 COPY ./tools/start.sh /var/www/
 
-CMD bash /var/www/start.sh
+RUN chmod +x /var/www/start.sh
+
+CMD ["/var/www/start.sh"]
 
